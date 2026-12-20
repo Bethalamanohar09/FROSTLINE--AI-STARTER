@@ -1,0 +1,67 @@
+backend/.venv/
+backend/**/__pycache__/
+backend/**/*.py[cod]
+frontend/node_modules/
+frontend/dist/
+frontend/*.tsbuildinfo
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+!.env.sample
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# AWS SAM generated files
+.aws-sam/
+
+# Frontend dependencies and builds
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Local credentials
+.aws/
+credentials
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+!.env.sample
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# AWS SAM generated files
+.aws-sam/
+
+# Frontend dependencies and builds
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Local credentials
+.aws/
+credentials
+
+# Vercel local configuration
+.vercel/
+
+# Python test cache
+.pytest_cache/
+
+# Local editor files
+.vscode/
+
+# TypeScript build information
+*.tsbuildinfo
+

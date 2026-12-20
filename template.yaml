@@ -1,0 +1,216 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Frostline AI REST API, journey storage, Cognito authentication, and weather intelligence.
+
+Parameters:
+  AllowedOrigin:
+    Type: String
+    Default: http://localhost:5173
+    Description: Exact browser origin allowed to call the API.
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 10
+    MemorySize: 128
+    Architectures:
+      - x86_64
+    Environment:
+      Variables:
+        JOURNEYS_TABLE: !Ref JourneysTable
+        JOURNEYS_STORE: dynamodb
+        CORS_ALLOWED_ORIGIN: !Ref AllowedOrigin
+        AUTH_MODE: cognito
+        COGNITO_USER_POOL_ID: !Ref FrostlineUserPool
+        COGNITO_APP_CLIENT_ID: !Ref FrostlineUserPoolClient
+        WEATHER_HTTP_TIMEOUT_SECONDS: "4"
+        WEATHER_CACHE_TTL_SECONDS: "300"
+        WEATHER_STALE_AFTER_MINUTES: "120"
+
+Resources:
+  FrostlineApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: v1
+      MethodSettings:
+        - ResourcePath: "/*"
+          HttpMethod: "*"
+          ThrottlingRateLimit: 10
+          ThrottlingBurstLimit: 20
+      Cors:
+        AllowMethods: "'GET,POST,PATCH,OPTIONS'"
+        AllowHeaders: "'Content-Type,Authorization'"
+        AllowOrigin: !Sub "'${AllowedOrigin}'"
+      Auth:
+        DefaultAuthorizer: CognitoAuthorizer
+        AddDefaultAuthorizerToCorsPreflight: false
+        Authorizers:
+          CognitoAuthorizer:
+            UserPoolArn: !GetAtt FrostlineUserPool.Arn
+            # The frontend sends access tokens; the scope makes API Gateway
+            # validate them as access tokens rather than ID tokens.
+            AuthorizationScopes:
+              - aws.cognito.signin.user.admin
+
+  FrostlineApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: backend/
+      Handler: app.lambda_handler.lambda_handler
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:PutItem
+                - dynamodb:Query
+                - dynamodb:GetItem
+                - dynamodb:UpdateItem
+              Resource: !GetAtt JourneysTable.Arn
+      Events:
+        Health:
+          Type: Api
+          Properties:
+            RestApiId: !Ref FrostlineApi
+            Path: /health
+            Method: GET
+            Auth:
+              Authorizer: NONE
+        AssessRisk:
+          Type: Api
+          Properties:
+            RestApiId: !Ref FrostlineApi
+            Path: /risk
+            Method: POST
+        SearchLocations:
+          Type: Api
+          Properties:
+            RestApiId: !Ref FrostlineApi
+            Path: /locations/search
+            Method: GET
+        Weather:
+          Type: Api
+          Properties:
+            RestApiId: !Ref FrostlineApi
+            Path: /weather
+            Method: GET
+        CreateJourney:
+          Type: Api
+          Properties:
+            RestApiId: !Ref FrostlineApi
+            Path: /journeys
+            Method: POST
+        ListJourneys:
+          Type: Api
+          Properties:
+            RestApiId: !Ref FrostlineApi
+            Path: /journeys
+            Method: GET
+        GetJourney:
+          Type: Api
+          Properties:
+            RestApiId: !Ref FrostlineApi
+            Path: /journeys/{journey_id}
+            Method: GET
+        UpdateJourney:
+          Type: Api
+          Properties:
+            RestApiId: !Ref FrostlineApi
+            Path: /journeys/{journey_id}
+            Method: PATCH
+        SafePoints:
+          Type: Api
+          Properties:
+            RestApiId: !Ref FrostlineApi
+            Path: /safe-points
+            Method: GET
+            Auth:
+              Authorizer: NONE
+
+  JourneysTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: owner_id
+          AttributeType: S
+        - AttributeName: journey_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: owner_id
+          KeyType: HASH
+        - AttributeName: journey_id
+          KeyType: RANGE
+
+  FrostlineUserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: frostline-users
+      UsernameAttributes:
+        - email
+      AutoVerifiedAttributes:
+        - email
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 10
+          RequireLowercase: true
+          RequireUppercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+          TemporaryPasswordValidityDays: 7
+      Schema:
+        - AttributeDataType: String
+          Name: email
+          Required: true
+          Mutable: true
+        - AttributeDataType: String
+          Name: name
+          Required: true
+          Mutable: true
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: verified_email
+            Priority: 1
+
+  FrostlineUserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: frostline-web
+      UserPoolId: !Ref FrostlineUserPool
+      GenerateSecret: false
+      PreventUserExistenceErrors: ENABLED
+      ExplicitAuthFlows:
+        - ALLOW_USER_SRP_AUTH
+        - ALLOW_USER_PASSWORD_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+      AccessTokenValidity: 60
+      IdTokenValidity: 60
+      RefreshTokenValidity: 30
+      TokenValidityUnits:
+        AccessToken: minutes
+        IdToken: minutes
+        RefreshToken: days
+      ReadAttributes:
+        - email
+        - email_verified
+        - name
+        - sub
+      WriteAttributes:
+        - email
+        - name
+
+Outputs:
+  ApiBaseUrl:
+    Description: Base URL for Frostline API Gateway
+    Value: !Sub "https://${FrostlineApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/v1"
+  JourneysTableName:
+    Description: DynamoDB table used for journey records
+    Value: !Ref JourneysTable
+  CognitoUserPoolId:
+    Description: Cognito User Pool ID
+    Value: !Ref FrostlineUserPool
+  CognitoAppClientId:
+    Description: Cognito app client ID (public client, no secret)
+    Value: !Ref FrostlineUserPoolClient
