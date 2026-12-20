@@ -134,3 +134,7 @@ The example environment uses the explicitly local development identity and volat
 - Safe-point entries remain fictional demo data and are not verified real-world safe locations. Weather is a real third-party model forecast, not a ground observation; risk scores remain suppressed until evidence and a validated policy exist. No transit or verified safe-location source is connected.
 - The local store is volatile and is not shared between processes.
 - AWS resource costs depend on usage and region. The table uses on-demand billing; review current AWS pricing before any deployment, and deploy only after explicit approval.
+
+
+
+DEPLOYED LINK : https://frostline-ai.vercel.app/?utm_source=chatgpt.com
